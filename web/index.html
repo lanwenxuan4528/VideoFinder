@@ -1,0 +1,171 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#f5f6f8">
+  <title>Video Finder · 本地画面搜索</title>
+  <link rel="stylesheet" href="/assets/style.css?v=light2">
+  <script src="/assets/app.js?v=folder-browser-1" defer></script>
+  <script src="/assets/subtitles.js?v=2" defer></script>
+  <script src="/assets/speech.js?v=1" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a href="#search" class="brand"><img class="brand-icon" src="/assets/brand-latte.png" width="37" height="37" alt=""><span>Video Finder<small>本地视频工作室</small></span></a>
+    <nav aria-label="主导航">
+      <a class="active" href="#search"><span data-icon="search"></span>画面搜索</a>
+      <button id="openSubtitles"><span data-icon="search"></span>字幕搜索</button>
+      <a href="#library"><span data-icon="library"></span>视频库</a>
+      <button id="openTasks"><span data-icon="activity"></span>分析任务</button>
+    </nav>
+    <div class="sources">
+      <div class="side-heading">素材库</div>
+      <select id="activeLibrary" aria-label="当前素材库"></select>
+      <button id="newLibrary" class="add-folder">新建素材库</button>
+      <div class="side-heading">视频目录</div>
+      <div id="sources"></div>
+      <button id="openStorage" class="add-folder"><span data-icon="library"></span>连接存储卷</button>
+      <button id="addFolder" class="add-folder"><span data-icon="folder"></span>添加视频目录</button>
+    </div>
+    <div class="privacy"><span data-icon="lock"></span><div>本地工作区<small>原视频保留在原位置</small></div></div>
+  </aside>
+  <main>
+    <header class="topbar">
+      <span class="breadcrumb">工作区 <span>/</span> 画面搜索</span>
+      <span class="connection" id="connection"><i></i>正在连接</span>
+    </header>
+    <div class="workspace">
+      <section id="search" class="hero">
+        <div class="hero-content">
+          <h1 id="searchHeading">描述画面，找到那一刻</h1>
+          <p id="searchDescription">用一句中文搜索本地视频，定位到匹配画面。</p>
+          <div class="task-actions search-modes"><button id="imageMode" class="primary" type="button" aria-pressed="true">画面搜索</button><button id="subtitleMode" class="quiet" type="button" aria-pressed="false">字幕搜索</button><button id="speechMode" class="quiet" type="button" aria-pressed="false">台词搜索</button><button id="lyricsMode" class="quiet" type="button" aria-pressed="false">歌词搜索</button></div>
+          <form id="searchForm" class="search-form">
+            <span data-icon="search"></span>
+            <input id="query" type="search" maxlength="500" required aria-label="搜索视频画面" placeholder="例如：舞台上歌手正在唱歌">
+            <button id="searchButton" class="primary" type="submit">搜索画面</button>
+          </form>
+          <div id="keyFeedback" class="feedback" aria-live="polite"></div>
+          <div id="searchFeedback" class="feedback" aria-live="polite"></div>
+        </div>
+      </section>
+      <section class="stats" aria-label="视频库概况">
+        <div><span data-icon="library"></span><section><small>视频总量</small><strong id="total">—</strong></section></div>
+        <div><span data-icon="check"></span><section><small>已分析</small><strong id="complete">—</strong></section></div>
+        <div><span data-icon="clock"></span><section><small>待分析</small><strong id="pending">—</strong></section></div>
+        <div><span data-icon="alert"></span><section><small>失败 / 不可用</small><strong id="failed">—</strong></section></div>
+      </section>
+      <section class="task" aria-label="分析进度">
+        <div class="task-name"><strong>索引分析进度</strong><span id="analysisEstimate"></span></div>
+        <progress id="analysisProgress" aria-label="索引分析总进度" max="1" value="0"></progress>
+        <p id="analysisProgressText" class="feedback" aria-live="polite"></p>
+        <div class="task-actions">
+          <button id="begin" class="primary">开始分析</button>
+          <button id="pause" class="quiet">暂停分析</button>
+          <button id="resume" class="quiet">继续分析</button>
+        </div>
+      </section>
+      <section id="results" class="gallery hidden" aria-labelledby="resultsTitle">
+        <div class="section-head"><div><h2 id="resultsTitle">搜索结果</h2><p id="resultsMeta"></p></div><button id="clearResults" class="quiet">清除结果</button></div>
+        <div id="resultsCards" class="cards"></div>
+      </section>
+      <section id="library" class="gallery" aria-labelledby="libraryTitle">
+        <div class="section-head">
+          <div><h2 id="libraryTitle">视频库</h2><p id="libraryMeta">正在读取本地索引…</p></div>
+          <button id="manageTasks" class="quiet"><span data-icon="activity"></span>分析管理</button>
+        </div>
+        <div id="libraryCards" class="cards"></div>
+      </section>
+    </div>
+  </main>
+
+  <dialog id="createLibraryDialog" class="panel">
+    <form id="createLibraryForm">
+      <div class="dialog-head"><h2>新建素材库</h2><button type="button" class="icon-button" data-close aria-label="关闭新建素材库">×</button></div>
+      <div class="search-form"><input id="libraryName" maxlength="60" required aria-label="素材库名称" placeholder="例如：演唱会现场"><button class="primary" type="submit">创建</button></div>
+      <p id="libraryFeedback" class="feedback" aria-live="polite"></p>
+    </form>
+  </dialog>
+
+  <dialog id="analysisChoice" class="panel">
+    <div class="dialog-head"><h2>选择目录分析类型</h2><button class="icon-button" data-close aria-label="关闭分析选项">×</button></div>
+    <label>视频目录 <select id="analysisSource"></select></label>
+    <p class="feedback">画面分析发送采样帧至百炼。字幕和台词分析在本机运行。</p>
+    <div class="task-actions search-modes">
+      <button id="chooseImage" class="quiet">画面分析</button>
+      <button id="chooseSubtitle" class="quiet">字幕分析</button>
+      <button id="chooseSpeech" class="quiet">台词分析</button>
+      <button id="chooseBoth" class="primary">全部分析</button>
+    </div>
+  </dialog>
+
+  <dialog id="storageDialog" class="panel">
+    <div class="dialog-head"><div><h2>连接存储卷</h2><p>在目标磁盘旁选择文件夹，只扫描所选目录及其子目录。</p></div><button class="icon-button" data-close aria-label="关闭存储卷列表">×</button></div>
+    <div class="task-actions">
+      <label>新任务抽帧间隔（秒）<input id="sampleInterval" type="number" min="0.1" max="3600" step="0.1" value="15" required></label>
+      <button id="refreshVolumes" class="quiet">刷新卷列表</button>
+      <button id="pickStorageFolder" class="quiet hidden">扫描当前文件夹</button>
+    </div>
+    <div id="volumeList" class="task-list"></div>
+    <p id="storageFeedback" class="feedback" aria-live="polite"></p>
+  </dialog>
+
+  <dialog id="tasksDialog" class="panel">
+    <div class="dialog-head"><div><h2>分析任务</h2><p>查看各视频的抽帧和索引进度。</p></div><button class="icon-button" data-close aria-label="关闭分析任务">×</button></div>
+    <div class="task-actions">
+      <button id="managerResume" class="primary">继续分析</button>
+      <button id="managerPause" class="quiet">暂停分析</button>
+    </div>
+    <p id="taskFeedback" class="feedback" aria-live="polite"></p>
+    <div id="taskList" class="task-list"></div>
+    <button id="chooseFolderAnalysis" class="quiet">按目录选择分析类型</button>
+    <details>
+      <summary>建立字幕索引</summary>
+      <p class="feedback">本地识别画面底部的文字，约每 2 秒采样一次。勾选需要识别的视频。</p>
+      <div class="task-actions">
+        <button id="subtitleAll" class="quiet">选择可分析视频</button>
+        <button id="subtitleStart" class="primary">开始 / 继续识别</button>
+        <button id="subtitlePause" class="quiet">暂停识别</button>
+      </div>
+      <p id="subtitleJob" class="feedback" aria-live="polite"></p>
+      <div id="subtitleVideos" class="task-list"></div>
+    </details>
+    <details>
+      <summary>建立台词索引</summary>
+      <p class="feedback">选择目录，本机识别音轨并生成台词语义索引。暂停后可以从已保存的音频段继续。</p>
+      <div class="task-actions search-modes">
+        <select id="speechSource" aria-label="台词分析目录"></select>
+        <button id="speechStart" class="primary">开始 / 继续识别</button>
+        <button id="speechPause" class="quiet">暂停识别</button>
+      </div>
+      <p id="speechFeedback" class="feedback" aria-live="polite"></p>
+      <div id="speechTasks" class="task-list"></div>
+    </details>
+  </dialog>
+
+  <dialog id="consentDialog" class="panel consent-panel">
+    <form method="dialog">
+      <div class="dialog-head"><h2>确认发送采样帧</h2><button class="icon-button" value="cancel" aria-label="取消">×</button></div>
+      <p>将分析已加入且仍待处理的视频，直到队列处理完毕或你暂停。仅发送 JPEG 采样帧至阿里云百炼，原视频留在原位置。百炼会依法保存调用产生的数据，实际调用可能计费。</p>
+      <a href="https://help.aliyun.com/zh/model-studio/faq-about-alibaba-cloud-model-studio" target="_blank" rel="noreferrer">百炼数据处理说明</a>
+      <div class="confirm-actions"><button class="quiet" value="cancel" autofocus>取消</button><button class="primary" value="confirm">同意并分析</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="playerDialog" class="panel player">
+    <div class="dialog-head"><div><h2 id="playerName"></h2><p id="playerMeta"></p></div><button class="icon-button" data-close aria-label="关闭播放器">×</button></div>
+    <video id="video" controls playsinline preload="metadata"></video>
+    <div class="seek"><output id="playTime">00:00</output><input id="seek" type="range" min="0" max="1" step="0.1" value="0" aria-label="跳转视频时间"><span id="duration">00:00</span></div>
+    <p id="playerFeedback" class="feedback" aria-live="polite"></p>
+    <form id="exportForm" class="export-form">
+      <div><h3>导出片段</h3><p>填写原视频中的起止秒数。</p></div>
+      <label>开始（秒）<input id="clipStart" type="number" min="0" step="0.001" required></label>
+      <label>结束（秒）<input id="clipEnd" type="number" min="0" step="0.001" required></label>
+      <button id="exportButton" class="primary" type="submit">选择保存位置</button>
+    </form>
+    <p id="exportFeedback" class="feedback" aria-live="polite"></p>
+  </dialog>
+  <div id="toast" role="status" class="toast hidden"></div>
+</body>
+</html>
