@@ -7,7 +7,7 @@
 ## 产品案例与试用
 
 - [VideoFinder 产品案例 PDF](portfolio/VideoFinder产品案例.pdf)
-- Windows x64 试用包（准备发布）。完整解压后双击 `VideoFinder.exe`，选择本地视频目录开始试用。画面分析与搜索需要配置你自己的北京地域百炼 Key。字幕、台词和歌词功能在本机运行。
+- [下载 Windows x64 试用包（v0.1.0）](https://github.com/lanwenxuan4528/VideoFinder/releases/tag/v0.1.0)。完整解压后双击 `VideoFinder.exe`，选择本地视频目录开始试用。画面分析与搜索需要配置你自己的北京地域百炼 Key。字幕、台词和歌词功能在本机运行。
 
 ## 项目文档
 
