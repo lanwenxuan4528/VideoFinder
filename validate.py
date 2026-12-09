@@ -164,7 +164,10 @@ def describe_http_error(error, key):
 
 def trial_request(endpoint, key, body):
     payload = json.dumps(body, ensure_ascii=False)
-    config = f'header = "Authorization: Bearer {key}"\ndata = {json.dumps(payload, ensure_ascii=False)}\n'
+    from api_config import PUBLIC_TRIAL
+    config = f'data = {json.dumps(payload, ensure_ascii=False)}\n'
+    if key != PUBLIC_TRIAL:
+        config = f'header = "Authorization: Bearer {key}"\n' + config
     result = subprocess.run(
         ["curl.exe", "--disable", "--silent", "--show-error", "--max-time", "20",
          "--config", "-", "--header", "Content-Type: application/json; charset=utf-8",
@@ -175,6 +178,8 @@ def trial_request(endpoint, key, body):
     if result.returncode:
         raise RuntimeError("无法连接画面搜索试用服务。")
     response, status = result.stdout.rsplit(b"\n", 1)
+    if status == b"429" and key == PUBLIC_TRIAL:
+        raise RuntimeError("今日公开试用额度已用完，请明天再试。")
     if status != b"200":
         raise RuntimeError(f"画面搜索试用服务请求失败（HTTP {int(status)}）。")
     return json.loads(response)
