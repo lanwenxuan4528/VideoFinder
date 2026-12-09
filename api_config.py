@@ -1,8 +1,10 @@
 """Project-local DashScope credentials, with no secret in status or repr."""
 from dataclasses import dataclass, field
+import json
 import os
 from pathlib import Path
 import re
+from urllib.parse import urlsplit
 
 NAME = "DASHSCOPE_API_KEY"
 SETTING = re.compile(r"(?:export\s+)?DASHSCOPE_API_KEY\s*=(.*)")
@@ -33,8 +35,34 @@ class KeyConfig:
         return text
 
 
+def trial_settings():
+    path = Path(__file__).with_name("trial-client.json")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return None
+    endpoint, token = data["endpoint"], data["invite"]
+    parsed = urlsplit(endpoint)
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username
+            or parsed.password or parsed.query or parsed.fragment or parsed.path != "/embed"
+            or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token)):
+        raise ValueError("试用服务配置无效。")
+    return endpoint, token
+
+
+def trial_endpoint():
+    settings = trial_settings()
+    return settings[0] if settings else None
+
+
 def load_key(path: Path, *, environment=None):
     environment = os.environ if environment is None else environment
+    try:
+        trial = trial_settings()
+    except (OSError, ValueError, KeyError, TypeError):
+        return KeyConfig("invalid", "试用服务配置无效，请联系发布者。")
+    if trial:
+        return KeyConfig("configured", "已配置画面搜索试用服务。", secret=trial[1], source="trial")
     entries = []
     try:
         with path.open(encoding="utf-8-sig") as file:
