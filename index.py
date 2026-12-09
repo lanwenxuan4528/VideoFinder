@@ -20,6 +20,7 @@ import threading
 import time
 from uuid import uuid4
 
+from validate import TrialQuotaExhausted
 from validate import DIMENSION, MODEL, SUFFIXES, embed, extract_frame, probe, scan
 from storage import available_volumes, mounted_roots, original_file, source_identity, source_root
 
@@ -300,6 +301,7 @@ def analyze(db, key, limit, retry, source_id=None, library_id=None):
     used = 0
     failures = 0
     scope, params = library_filter(library_id)
+    quota_paused = False
     while (limit is None or used < limit) and not paused(db):
         task = db.execute("""
             SELECT t.*, v.relative_path, v.size, v.modified_ns, s.directory, s.identity
@@ -366,6 +368,11 @@ def analyze(db, key, limit, retry, source_id=None, library_id=None):
         except KeyboardInterrupt:
             save_status(db, task_id, "paused")
             raise
+        except TrialQuotaExhausted as error:
+            save_status(db, task_id, "paused", str(error))
+            report(event="paused", task=task_id, video_id=task["video_id"], error=str(error))
+            quota_paused = True
+            break
         except MEDIA_ERRORS as error:
             if isinstance(error, SourceOffline):
                 status = "offline"
@@ -380,7 +387,7 @@ def analyze(db, key, limit, retry, source_id=None, library_id=None):
             save_status(db, task_id, status, message)
             report(event=status, task=task_id, video_id=task["video_id"], error=message)
             failures += 1
-    report(event="analysis_stopped", image_requests=used, errors=failures, paused=paused(db),
+    report(event="analysis_stopped", image_requests=used, errors=failures, paused=quota_paused or paused(db),
            python_peak_working_set_bytes=peak_working_set())
     return int(bool(failures))
 
