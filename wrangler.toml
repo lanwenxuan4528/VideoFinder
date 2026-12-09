@@ -3,3 +3,10 @@ main = "worker.mjs"
 compatibility_date = "2026-12-09"
 workers_dev = true
 preview_urls = false
+
+[durable_objects]
+bindings = [{ name = "PUBLIC_QUOTA", class_name = "PublicQuota" }]
+
+[[migrations]]
+tag = "public-quota-v1"
+new_sqlite_classes = ["PublicQuota"]
