@@ -2,23 +2,52 @@ const upstream = "https://dashscope.aliyuncs.com/api/v1/services/embeddings/mult
 const maxBody = 4 * 1024 * 1024;
 const reply = (detail, status) => Response.json({ detail }, { status });
 
+export class PublicQuota {
+  constructor(state) {
+    this.sql = state.storage.sql;
+    this.sql.exec("CREATE TABLE IF NOT EXISTS quota (id INTEGER PRIMARY KEY, day TEXT NOT NULL, used INTEGER NOT NULL)");
+  }
+
+  async fetch(request) {
+    const { limit } = await request.json();
+    const day = new Date(Date.now() + 8 * 60 * 60 * 1000).toISOString().slice(0, 10);
+    const accepted = this.sql.exec(
+      `INSERT INTO quota (id, day, used) VALUES (1, ?, 1)
+       ON CONFLICT(id) DO UPDATE SET day = excluded.day,
+         used = CASE WHEN quota.day = excluded.day THEN quota.used + 1 ELSE 1 END
+       WHERE quota.day <> excluded.day OR quota.used < ?
+       RETURNING used`, day, limit,
+    ).toArray();
+    return new Response(null, { status: accepted.length ? 204 : 429 });
+  }
+}
+
 export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (path === "/health" && request.method === "GET") {
-      return Response.json({ service: "videofinder-embedding", revision: "manual-redirect" });
+      return Response.json({ service: "videofinder-embedding", revision: "public-quota-v1" });
     }
     if (path !== "/embed" || request.method !== "POST") {
       return reply("接口不存在。", 404);
     }
-    if (!env.DASHSCOPE_API_KEY || (env.VIDEOFINDER_INVITE || "").length < 32) {
-      return reply("试用服务尚未配置。", 503);
-    }
-    const encoder = new TextEncoder();
-    const expected = encoder.encode("Bearer " + env.VIDEOFINDER_INVITE);
-    const supplied = encoder.encode(request.headers.get("Authorization") || "");
-    if (expected.length !== supplied.length || !crypto.subtle.timingSafeEqual(expected, supplied)) {
-      return reply("试用凭据无效。", 401);
+    const auth = request.headers.get("Authorization");
+    const limit = Number(env.PUBLIC_DAILY_LIMIT);
+    if (!env.DASHSCOPE_API_KEY) return reply("试用服务尚未配置。", 503);
+    if (auth === null) {
+      if (!Number.isSafeInteger(limit) || limit <= 0 || !env.PUBLIC_QUOTA) {
+        return reply("公开试用暂未开放。", 503);
+      }
+    } else {
+      if ((env.VIDEOFINDER_INVITE || "").length < 32) {
+        return reply("试用服务尚未配置。", 503);
+      }
+      const encoder = new TextEncoder();
+      const expected = encoder.encode("Bearer " + env.VIDEOFINDER_INVITE);
+      const supplied = encoder.encode(auth);
+      if (expected.length !== supplied.length || !crypto.subtle.timingSafeEqual(expected, supplied)) {
+        return reply("试用凭据无效。", 401);
+      }
     }
 
     let content;
@@ -52,6 +81,18 @@ export default {
       }
     } catch {
       return reply("只接受一段查询文字或一张JPEG采样帧。", 400);
+    }
+    if (auth === null) {
+      try {
+        const quota = env.PUBLIC_QUOTA.get(env.PUBLIC_QUOTA.idFromName("global"));
+        const reserved = await quota.fetch("https://quota.internal/reserve", {
+          method: "POST", body: JSON.stringify({ limit }),
+        });
+        if (reserved.status === 429) return reply("今日公开试用额度已用完，请明天再试。", 429);
+        if (reserved.status !== 204) return reply("公开试用暂不可用。", 503);
+      } catch {
+        return reply("公开试用暂不可用。", 503);
+      }
     }
     try {
       const response = await fetch(upstream, {
