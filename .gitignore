@@ -1,0 +1,13 @@
+.venv/
+.tools/
+__pycache__/
+.env*
+!.env.example
+*.sqlite3*
+*.jpg
+*.mp4
+*.mkv
+*.mov
+*.avi
+
+trial-client.json
