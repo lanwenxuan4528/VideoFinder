@@ -6,7 +6,7 @@ export default {
   async fetch(request, env) {
     const path = new URL(request.url).pathname;
     if (path === "/health" && request.method === "GET") {
-      return Response.json({ service: "videofinder-embedding" });
+      return Response.json({ service: "videofinder-embedding", revision: "manual-redirect" });
     }
     if (path !== "/embed" || request.method !== "POST") {
       return reply("接口不存在。", 404);
@@ -56,7 +56,7 @@ export default {
     try {
       const response = await fetch(upstream, {
         method: "POST",
-        redirect: "error",
+        redirect: "manual",
         signal: AbortSignal.timeout(12000),
         headers: { "Authorization": "Bearer " + env.DASHSCOPE_API_KEY, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -75,8 +75,8 @@ export default {
         const code = safeCodes.has(error?.code) ? " " + error.code : "";
         return reply("百炼拒绝请求 HTTP " + response.status + code, 502);
       }
-      const data = await response.json();
-      const embedding = data.output?.embeddings?.[0]?.embedding;
+      const data = await response.json().catch(() => null);
+      const embedding = data?.output?.embeddings?.[0]?.embedding;
       if (!Array.isArray(embedding) || embedding.length !== 512 ||
           !embedding.every(Number.isFinite) || !embedding.some((value) => value !== 0)) {
         return reply("百炼返回的向量无效。", 502);
