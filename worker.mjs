@@ -65,7 +65,16 @@ export default {
           parameters: { dimension: 512, enable_fusion: false },
         }),
       });
-      if (!response.ok) return reply("百炼调用失败，请联系试用服务管理员。", 502);
+      if (!response.ok) {
+        const safeCodes = new Set([
+          "InvalidApiKey", "AccessDenied", "AccessDenied.Unpurchased",
+          "AllocationQuota.FreeTierOnly", "Throttling", "InvalidParameter",
+          "ModelNotFound", "Arrearage",
+        ]);
+        const error = await response.json().catch(() => null);
+        const code = safeCodes.has(error?.code) ? " " + error.code : "";
+        return reply("百炼拒绝请求 HTTP " + response.status + code, 502);
+      }
       const data = await response.json();
       const embedding = data.output?.embeddings?.[0]?.embedding;
       if (!Array.isArray(embedding) || embedding.length !== 512 ||
@@ -73,8 +82,8 @@ export default {
         return reply("百炼返回的向量无效。", 502);
       }
       return Response.json({ output: { embeddings: [{ embedding }] } });
-    } catch {
-      return reply("百炼调用失败，请联系试用服务管理员。", 502);
+    } catch (error) {
+      return reply(error?.name === "TimeoutError" ? "百炼请求超时。" : "连接百炼或解析响应失败。", 502);
     }
   },
 };
