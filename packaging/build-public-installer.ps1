@@ -56,7 +56,10 @@ if ($LASTEXITCODE) { throw 'FFprobe smoke test failed.' }
 & "$program/.tools/ffmpeg.exe" -v error -i $demo -frames:v 1 "$stage/smoke.jpg"
 if ($LASTEXITCODE) { throw 'FFmpeg JPEG smoke test failed.' }
 $stub = Join-Path $stage 'Setup.exe'
-& "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /reference:System.Windows.Forms.dll "/out:$stub" "$root/installer.cs"
+Push-Location $root
+try {
+    & "$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe" /nologo /target:winexe /reference:System.Windows.Forms.dll "/out:$stub" installer.cs
+} finally { Pop-Location }
 if ($LASTEXITCODE) { throw 'Installer stub compilation failed.' }
 $payload = Join-Path $stage 'payload.zip'
 tar.exe -a -cf $payload --exclude '__pycache__' -C $stage VideoFinder
