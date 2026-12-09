@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 from urllib.error import HTTPError
-from urllib.request import Request, urlopen
+from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
 
 ROOT = Path(__file__).resolve().parent
 MODEL = "qwen3-vl-embedding"
@@ -162,20 +162,37 @@ def describe_http_error(error, key):
     return f"{status}：{' · '.join(details) or '无可安全显示的错误详情。'}"
 
 
-def embed(key, content):
+class NoRedirect(HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+PROXY_OPENER = build_opener(NoRedirect())
+
+
+def embed(key, content, *, proxy=True):
     body = {
         "model": MODEL, "input": {"contents": [content]},
         "parameters": {"dimension": DIMENSION, "enable_fusion": False},
     }
+    endpoint = ENDPOINT
+    if proxy:
+        from api_config import trial_settings
+        settings = trial_settings()
+        if settings and key == settings[1]:
+            endpoint = settings[0]
+            body = {"content": content}
     request = Request(
-        ENDPOINT, data=json.dumps(body, ensure_ascii=False).encode(),
+        endpoint, data=json.dumps(body, ensure_ascii=False).encode(),
         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
     )
     start = time.perf_counter()
     try:
-        with urlopen(request, timeout=10) as response:
+        with (PROXY_OPENER.open if endpoint != ENDPOINT else urlopen)(request, timeout=15 if endpoint != ENDPOINT else 10) as response:
             data = json.load(response)
     except HTTPError as error:
+        if endpoint != ENDPOINT:
+            raise RuntimeError(f"画面搜索试用服务请求失败（HTTP {error.code}），请联系发布者。") from None
         raise RuntimeError(describe_http_error(error, key)) from None
     elapsed = time.perf_counter() - start
     values = data["output"]["embeddings"][0]["embedding"]
