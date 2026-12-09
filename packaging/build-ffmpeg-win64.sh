@@ -25,13 +25,13 @@ jobs="${BUILD_JOBS:-$(nproc)}"
 )
 (
   cd "$scratch/ffmpeg"
-  PKG_CONFIG_PATH="$prefix/lib/pkgconfig" ./configure \
+  PKG_CONFIG_LIBDIR="$prefix/lib/pkgconfig" ./configure \
     --arch=x86_64 --target-os=mingw32 --cross-prefix="$target-" \
     --enable-cross-compile --disable-autodetect --disable-debug \
     --disable-doc --disable-ffplay --disable-network --disable-x86asm \
-    --enable-gpl --enable-libx264 --pkg-config-flags=--static \
+    --enable-gpl --enable-libx264 --pkg-config=pkg-config --pkg-config-flags=--static \
     --extra-cflags="-I$prefix/include" --extra-ldflags="-L$prefix/lib" \
-    --disable-shared --enable-static
+    --disable-shared --enable-static || { tail -n 100 ffbuild/config.log; exit 1; }
   make -j"$jobs" ffmpeg.exe ffprobe.exe
   cp ffmpeg.exe ffprobe.exe "$output/bin/"
   cp COPYING.GPLv2 "$output/source/FFmpeg-COPYING.GPLv2"
