@@ -7,6 +7,7 @@ import re
 from urllib.parse import urlsplit
 
 NAME = "DASHSCOPE_API_KEY"
+PUBLIC_TRIAL = "public-trial"
 SETTING = re.compile(r"(?:export\s+)?DASHSCOPE_API_KEY\s*=(.*)")
 VALUE = re.compile(r"""\s*(?:"([^"]*)"|'([^']*)'|([^\s#]*))\s*(?:#.*)?""")
 # Accept the printable Bearer-token alphabet; the provider validates the credential itself.
@@ -41,11 +42,11 @@ def trial_settings():
         data = json.loads(path.read_text(encoding="utf-8-sig"))
     except FileNotFoundError:
         return None
-    endpoint, token = data["endpoint"], data["invite"]
+    endpoint, token = data["endpoint"], data.get("invite", PUBLIC_TRIAL)
     parsed = urlsplit(endpoint)
     if (parsed.scheme != "https" or not parsed.hostname or parsed.username
             or parsed.password or parsed.query or parsed.fragment or parsed.path != "/embed"
-            or not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token)):
+            or (token != PUBLIC_TRIAL and not re.fullmatch(r"[A-Za-z0-9_-]{32,128}", token))):
         raise ValueError("试用服务配置无效。")
     return endpoint, token
 
