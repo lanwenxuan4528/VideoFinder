@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 from urllib.error import HTTPError
-from urllib.request import HTTPRedirectHandler, Request, build_opener, urlopen
+from urllib.request import Request, urlopen
 
 ROOT = Path(__file__).resolve().parent
 MODEL = "qwen3-vl-embedding"
@@ -162,12 +162,22 @@ def describe_http_error(error, key):
     return f"{status}：{' · '.join(details) or '无可安全显示的错误详情。'}"
 
 
-class NoRedirect(HTTPRedirectHandler):
-    def redirect_request(self, req, fp, code, msg, headers, newurl):
-        return None
-
-
-PROXY_OPENER = build_opener(NoRedirect())
+def trial_request(endpoint, key, body):
+    payload = json.dumps(body, ensure_ascii=False)
+    config = f'header = "Authorization: Bearer {key}"\ndata = {json.dumps(payload, ensure_ascii=False)}\n'
+    result = subprocess.run(
+        ["curl.exe", "--disable", "--silent", "--show-error", "--max-time", "20",
+         "--config", "-", "--header", "Content-Type: application/json; charset=utf-8",
+         "--write-out", "\n%{http_code}", endpoint],
+        input=config.encode("utf-8"), capture_output=True, timeout=24,
+        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+    )
+    if result.returncode:
+        raise RuntimeError("无法连接画面搜索试用服务。")
+    response, status = result.stdout.rsplit(b"\n", 1)
+    if status != b"200":
+        raise RuntimeError(f"画面搜索试用服务请求失败（HTTP {int(status)}）。")
+    return json.loads(response)
 
 
 def embed(key, content, *, proxy=True):
@@ -182,18 +192,19 @@ def embed(key, content, *, proxy=True):
         if settings and key == settings[1]:
             endpoint = settings[0]
             body = {"content": content}
-    request = Request(
-        endpoint, data=json.dumps(body, ensure_ascii=False).encode(),
-        headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
-    )
     start = time.perf_counter()
-    try:
-        with (PROXY_OPENER.open if endpoint != ENDPOINT else urlopen)(request, timeout=15 if endpoint != ENDPOINT else 10) as response:
-            data = json.load(response)
-    except HTTPError as error:
-        if endpoint != ENDPOINT:
-            raise RuntimeError(f"画面搜索试用服务请求失败（HTTP {error.code}），请联系发布者。") from None
-        raise RuntimeError(describe_http_error(error, key)) from None
+    if endpoint != ENDPOINT:
+        data = trial_request(endpoint, key, body)
+    else:
+        request = Request(
+            ENDPOINT, data=json.dumps(body, ensure_ascii=False).encode(),
+            headers={"Authorization": f"Bearer {key}", "Content-Type": "application/json"},
+        )
+        try:
+            with urlopen(request, timeout=10) as response:
+                data = json.load(response)
+        except HTTPError as error:
+            raise RuntimeError(describe_http_error(error, key)) from None
     elapsed = time.perf_counter() - start
     values = data["output"]["embeddings"][0]["embedding"]
     norm = math.sqrt(math.fsum(x * x for x in values))
@@ -204,7 +215,7 @@ def embed(key, content, *, proxy=True):
     print(json.dumps({
         "modality": next(iter(content)), "model": MODEL, "dimension": DIMENSION,
         "network_seconds": round(elapsed, 3),
-        "usage": usage, "estimated_cny": round(cost, 8),
+        "usage": usage, "estimated_cny": round(cost, 8) if usage else None,
     }, ensure_ascii=False))
     return [x / norm for x in values]
 
