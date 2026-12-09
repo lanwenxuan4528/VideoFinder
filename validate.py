@@ -162,6 +162,10 @@ def describe_http_error(error, key):
     return f"{status}：{' · '.join(details) or '无可安全显示的错误详情。'}"
 
 
+class TrialQuotaExhausted(RuntimeError):
+    pass
+
+
 def trial_request(endpoint, key, body):
     payload = json.dumps(body, ensure_ascii=False)
     from api_config import PUBLIC_TRIAL
@@ -179,7 +183,7 @@ def trial_request(endpoint, key, body):
         raise RuntimeError("无法连接画面搜索试用服务。")
     response, status = result.stdout.rsplit(b"\n", 1)
     if status == b"429" and key == PUBLIC_TRIAL:
-        raise RuntimeError("今日公开试用额度已用完，请明天再试。")
+        raise TrialQuotaExhausted("今日公开试用额度已用完，请明天再试。")
     if status != b"200":
         raise RuntimeError(f"画面搜索试用服务请求失败（HTTP {int(status)}）。")
     return json.loads(response)
