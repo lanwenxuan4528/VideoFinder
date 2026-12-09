@@ -1,0 +1,23 @@
+name: Build VideoFinder FFmpeg
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - .github/workflows/build-ffmpeg.yml
+      - packaging/build-ffmpeg-win64.sh
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Windows cross-compiler
+        run: sudo apt-get update && sudo apt-get install -y gcc-mingw-w64-x86-64 pkg-config
+      - name: Build FFmpeg and source bundle
+        run: bash packaging/build-ffmpeg-win64.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: videofinder-ffmpeg-win64
+          path: dist/ffmpeg
+          if-no-files-found: error
